@@ -20,7 +20,7 @@ A laser link brings far more data from a satellite to the ground than radio, but
 
 Six monsoons (June to September of 2020, 2021, 2022, 2024, 2025 and 2026), each one tested with networks and sites that were chosen without it. Eight sites, two laser links:
 
-| Share of the monsoon | Two fixed sites | Two planned links |
+| Share of the monsoon | Two fixed sites, no forecast | Two planned links |
 | --- | ---: | ---: |
 | Laser works, as the satellite sees it | 69.6% | 90.8% |
 | **Laser works, hidden low cloud included** | 58.2% | **81.9%** |
@@ -117,7 +117,7 @@ C.hidden_share(3 / 8, elevation)                                   # chance that
 
 ## Limits
 
-- No laser terminal exists in Bangladesh. This is a study of what the sky and the ground would allow.
+- No laser terminal was used. This is a study of what the sky and the ground would allow.
 - The share of paths that low cloud blocks comes from observer reports and a published formula for slanted paths. If low cloud blocked as many paths as it covers sky, two planned links would work 75.9% of the time.
 - Reports are missing in 2021, 2022 and 2026. There the hidden cloud is a mean from other times.
 - The settings of the method were fixed with 2021. Without that year the main number is 81.1%.
