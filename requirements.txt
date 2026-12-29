@@ -1,0 +1,16 @@
+numpy
+scipy
+pandas
+torch
+scikit-learn
+lightgbm
+matplotlib
+pillow
+itur
+h5py
+requests
+numcodecs
+eccodes
+rasterio
+geopandas
+pytest

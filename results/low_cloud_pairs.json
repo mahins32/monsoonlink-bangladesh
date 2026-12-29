@@ -1,0 +1,9 @@
+{
+ "town_pairs": 611,
+ "report_pairs": 274389,
+ "correlation": 0.0743174740537199,
+ "correlation_below_100_km": 0.10770485332649073,
+ "correlation_above_200_km": 0.05845352873088042,
+ "both_blocked": 0.04388372227549553,
+ "both_blocked_if_independent": 0.04295815841022297
+}

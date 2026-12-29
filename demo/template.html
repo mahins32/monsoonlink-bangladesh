@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MonsoonLink: laser and radio over the monsoon</title>
+<style>
+:root{--bg:#08111d;--panel:#0f1c2c;--line:#1f3349;--text:#e8eff7;--soft:#93a8bf;--laser:#ffb020;--radio:#2fd3c0;--none:#e5566b;--free:#7be0a0}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1240px;margin:0 auto;padding:22px 20px 30px;display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:18px}
+header{grid-column:1/-1;display:flex;gap:16px 28px;align-items:end;justify-content:space-between;flex-wrap:wrap}
+h1{font-size:25px;line-height:1.2;margin:0 0 4px;font-weight:650;letter-spacing:-.01em}
+header p{margin:0;color:var(--soft);max-width:64ch}
+.map{position:relative;background:#0a1625;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+canvas{display:block;width:100%}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px 17px}
+aside{display:grid;gap:14px;align-content:start}
+.when{display:flex;justify-content:space-between;align-items:baseline}
+#clock{font-size:40px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.1}
+#date{color:var(--soft)}
+.bar{height:14px;border-radius:7px;background:var(--none);display:flex;overflow:hidden;margin:9px 0 8px}
+.bar i{display:block;height:100%;transition:width .25s}
+.l{background:var(--laser)}.r{background:var(--radio)}
+.key{display:grid;grid-template-columns:auto 1fr auto;gap:3px 9px;align-items:center;font-variant-numeric:tabular-nums}
+.key b{font-weight:600;text-align:right}
+.dot{width:10px;height:10px;border-radius:3px}
+#say{min-height:4.4em;margin:0;color:var(--text)}
+h2{font-size:14px;margin:0 0 8px;font-weight:600}
+.sums{display:grid;grid-template-columns:1fr auto auto;gap:5px 16px;font-variant-numeric:tabular-nums}
+.sums span:nth-child(3n+2),.sums span:nth-child(3n){text-align:right}
+.sums .h{color:var(--soft);font-size:13px}
+.ctl{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center}
+button,select{font:inherit;color:var(--text);background:#16283c;border:1px solid #2b4560;border-radius:9px;padding:8px 13px;cursor:pointer}
+button:hover,select:hover{border-color:#4a6d92}
+button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid var(--laser);outline-offset:2px}
+button[aria-pressed=true]{background:#e8eff7;color:#0b1420;border-color:#e8eff7}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#strip{height:92px;cursor:pointer;border-radius:8px;touch-action:none}
+footer{grid-column:1/-1;color:var(--soft);font-size:13.5px;max-width:95ch}
+@media(max-width:960px){main{grid-template-columns:minmax(0,1fr);padding:16px 14px}.ctl{grid-template-columns:1fr}h1{font-size:21px}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>MonsoonLink</h1>
+  <p>A satellite laser link over Bangladesh, replayed under real skies. The planner sees only an image that is 40 minutes old, picks the sites for two laser links, and the radio in Gazipur fills the gaps.</p></div>
+  <div class="row"><label for="day" style="color:var(--soft)">Day</label><select id="day"></select></div>
+</header>
+<div class="map"><canvas id="map" aria-label="Map of Bangladesh with clouds, ground sites and active links"></canvas></div>
+<aside>
+  <div class="card"><div class="when"><span id="clock">00:00</span><span id="date"></span></div>
+    <div class="bar" aria-hidden="true"><i class="l" id="bl"></i><i class="r" id="br"></i></div>
+    <div class="key">
+      <i class="dot l"></i><span>Laser</span><b id="nl"></b>
+      <i class="dot r"></i><span>Radio fills in</span><b id="nr"></b>
+      <i class="dot" style="background:var(--none)"></i><span>No connection</span><b id="nn"></b>
+    </div></div>
+  <div class="card"><p id="say"></p></div>
+  <div class="card"><h2>This day so far</h2><div class="sums" id="sums"></div></div>
+  <div class="card row"><button id="plan" aria-pressed="true">Our planner</button><button id="fix" aria-pressed="false">Two fixed sites</button><button id="low" aria-pressed="true">Hidden low cloud</button></div>
+</aside>
+<div class="card ctl"><button id="play" aria-label="Play or pause">Pause</button><canvas id="strip" tabindex="0" role="slider" aria-label="Time of day" aria-valuemin="0" aria-valuemax="71"></canvas></div>
+<footer id="foot"></footer>
+</main>
+<script>
+const D=/*DATA*/null;
+const $=i=>document.getElementById(i),C={laser:"#ffb020",radio:"#2fd3c0",none:"#e5566b",free:"#7be0a0",text:"#e8eff7",soft:"#93a8bf"};
+let d,t=30,who="plan",low=true,run=!matchMedia("(prefers-reduced-motion:reduce)").matches,pos=30,last=0,sheets=[];
+const map=$("map"),strip=$("strip"),g=map.getContext("2d"),q=strip.getContext("2d");
+D.days.forEach((x,i)=>{const o=document.createElement("option");o.value=i;o.textContent=x.label;$("day").append(o);const im=new Image;im.src=x.sheet;im.onload=()=>draw();sheets.push(im)});
+const [W,E,S,N]=D.box,K=Math.cos(23.6*Math.PI/180);
+const VIEW={w:1.42,h:0};VIEW.h=(N-S)/((E-W)*K);
+let mw,mh,sc,ox;
+function size(){for(const [c,h] of [[map,null],[strip,92]]){const r=devicePixelRatio||1,w=c.clientWidth;const hh=h||Math.min(w*.92,760);c.style.height=hh+"px";c.width=w*r;c.height=hh*r;c.getContext("2d").setTransform(r,0,0,r,0,0);if(c===map){mw=w;mh=hh;sc=hh/(N-S);ox=Math.max(6,(w-(E-W)*K*sc)*.22)}}draw()}
+const X=l=>ox+(l-W)*K*sc,Y=a=>(N-a)*sc;
+const share=(m,i)=>{const c=d[m].set[i];let miss=1;for(const s of c){const x=d.blocked[i][s];if(x===null)return null;miss*=1-(1-x)*(low?1-d.low[i][s]:1)}
+ const p=d[m].set[Math.max(i-1,0)],kept=c.filter(s=>p.includes(s)).length;let f=1-miss;
+ if(kept<2){let a=0;if(kept===1){const s=c.find(s=>p.includes(s));a=(1-d.blocked[i][s])*(low?1-d.low[i][s]:1)}f=.9*f+.1*a}return f};
+const radio=(l,i)=>(1-l)*d.radio[i],pc=v=>v===null?"no image":Math.round(100*v)+"%";
+function beam(x,y,sx,sy,col,ok,phase){const cx=(x+sx)/2+30,cy=Math.min(y,sy)-60;g.lineCap="round";
+ for(const [w,a] of ok?[[11,.10],[5,.22],[1.8,1]]:[[1.6,.55]]){g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(cx,cy,sx,sy);g.strokeStyle=col;g.globalAlpha=a;g.lineWidth=w;g.setLineDash(ok?[]:[4,6]);g.stroke()}
+ g.setLineDash([]);g.globalAlpha=1;if(ok)for(let k=0;k<4;k++){const u=(phase+k/4)%1,v=1-u;g.beginPath();g.arc(v*v*x+2*v*u*cx+u*u*sx,v*v*y+2*v*u*cy+u*u*sy,2.4,0,7);g.fillStyle="#fff";g.fill()}}
+function sat(x,y){g.save();g.translate(x,y);g.rotate(-.35);g.fillStyle="#4f86c6";for(const s of [-1,1]){g.fillRect(s*22-11,-6,22,12);g.strokeStyle="#0a1625";g.lineWidth=1;for(let k=-1;k<2;k++){g.beginPath();g.moveTo(s*22+k*5.5,-6);g.lineTo(s*22+k*5.5,6);g.stroke()}}g.fillStyle="#e8eff7";g.fillRect(-8,-9,16,18);g.restore()}
+const off=document.createElement("canvas");let have="";
+function cloud(im,f){const key=d.label+f;if(key!==have){have=key;const w=off.width=d.w,h=off.height=d.h,o=off.getContext("2d",{willReadFrequently:true}),e=(i,n)=>{const v=Math.min(1,Math.min(i+.5,n-.5-i)/(.12*n));return v*v*(3-2*v)};
+ o.drawImage(im,f%d.cols*w,Math.floor(f/d.cols)*h,w,h,0,0,w,h);const p=o.getImageData(0,0,w,h),a=p.data;for(let y=0,i=0;y<h;y++){const u=e(y,h)*.84;for(let x=0;x<w;x++,i+=4){a[i+3]=a[i]*u*e(x,w);a[i]=222;a[i+1]=232;a[i+2]=243}}o.putImageData(p,0,0)}return off}
+function draw(){if(!d||!mw)return;const f=t,ph=performance.now()/2600%1;g.clearRect(0,0,mw,mh);
+ const path=()=>{g.beginPath();for(const r of D.border){r.forEach((p,i)=>i?g.lineTo(X(p[0]),Y(p[1])):g.moveTo(X(p[0]),Y(p[1])));g.closePath()}};
+ path();g.fillStyle="#17304a";g.fill();
+ const im=sheets[D.days.indexOf(d)];if(im.complete&&im.width){g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality="high";g.drawImage(cloud(im,f),X(W),Y(N),(E-W)*K*sc,(N-S)*sc);g.restore()}
+ path();g.strokeStyle="#8fb4da";g.lineWidth=1.3;g.stroke();
+ const sx=Math.min(mw-62,X(E)+Math.max(40,(mw-X(E))*.45)),sy=mh*.64,now=d[who].set[f],l=share(who,f);
+ const R=D.radio;const on=l!==null&&radio(l,f)>.02;if(on)beam(X(R[1]),Y(R[0]),sx,sy,C.radio,true,ph);
+ for(const s of now){const p=d.sites[s];beam(X(p[2]),Y(p[1]),sx,sy,C.laser,d.blocked[f][s]===0,ph)}
+ sat(sx,sy);g.font="500 13px Inter,system-ui,sans-serif";g.textAlign="center";g.fillStyle=C.soft;g.fillText("satellite",sx,sy+28);g.fillText("119.1° E",sx,sy+44);
+ g.fillStyle=C.radio;g.strokeStyle="#08111d";g.lineWidth=2;g.beginPath();g.rect(X(R[1])-5,Y(R[0])-5,10,10);g.fill();g.stroke();
+ g.font="600 13px Inter,system-ui,sans-serif";
+ d.sites.forEach((p,s)=>{const x=X(p[2]),y=Y(p[1]),a=now.includes(s),b=d.blocked[f][s];g.beginPath();g.arc(x,y,a?8:5.5,0,7);g.fillStyle=b===null?"#7a8da3":b?C.none:C.free;g.fill();g.lineWidth=a?3:1.5;g.strokeStyle=a?C.laser:"#08111d";g.stroke();
+  g.textAlign=p[3]>0?"left":"right";g.lineWidth=4;g.strokeStyle="rgba(8,17,29,.85)";g.lineJoin="round";const tx=x+p[3]*13;g.strokeText(p[0],tx,y+4.5);g.fillStyle=a?"#fff":"#c4d3e3";g.fillText(p[0],tx,y+4.5)});
+ g.textAlign="left";g.lineWidth=4;g.strokeStyle="rgba(8,17,29,.85)";g.strokeText("Gazipur radio",X(R[1])+10,Y(R[0])-6);g.fillStyle=C.radio;g.fillText("Gazipur radio",X(R[1])+10,Y(R[0])-6);
+ let ly=mh-88;g.fillStyle="rgba(8,17,29,.78)";g.beginPath();g.roundRect(6,mh-106,214,98,10);g.fill();for(const [c,s] of [[C.free,"path free from space"],[C.none,"path blocked"],[C.laser,"site in use"]]){g.beginPath();g.arc(20,ly,5,0,7);if(c===C.laser){g.strokeStyle=c;g.lineWidth=2.5;g.stroke()}else{g.fillStyle=c;g.fill()}g.font="500 13px Inter,system-ui,sans-serif";g.fillStyle=C.soft;g.fillText(s,33,ly+4.5);ly+=21}
+ g.beginPath();g.fillStyle="#dfe8f2";g.fillRect(13,ly-5,14,10);g.fillStyle=C.soft;g.fillText("cloud on the path",33,ly+4.5);
+ side(f,l);bars(f)}
+function side(f,l){$("clock").textContent=d.time[f];$("date").textContent=d.date;const L=l===null?0:l,r=l===null?0:radio(l,f);$("bl").style.width=100*L+"%";$("br").style.width=100*r+"%";$("nl").textContent=pc(l);$("nr").textContent=pc(l===null?null:r);$("nn").textContent=pc(l===null?null:Math.max(0,1-L-r));
+ const c=d[who].set[f],p=d[who].set[Math.max(f-1,0)],nm=s=>d.sites[s][0],bad=c.filter(s=>d.blocked[f][s]),mv=c.filter(s=>!p.includes(s));
+ let s=`The links stand at ${c.map(nm).join(" and ")}. `;if(mv.length)s+=`${mv.map(nm).join(" and ")} ${mv.length>1?"were":"was"} chosen for this slot. `;
+ if(l===null)s="There is no image of this moment.";else if(bad.length===2)s+="High or thick cloud blocks both paths, so the radio carries the link.";else if(bad.length)s+=`Cloud blocks the path at ${nm(bad[0])}.`;else s+="Both paths look free from space.";
+ if(l!==null&&low&&bad.length<2){const m=c.filter(s=>!d.blocked[f][s]).map(s=>d.low[f][s]);s+=` Low cloud that the satellite misses stops about ${Math.round(100*m.reduce((a,b)=>a+b)/m.length)}% of the beam time there.`}$("say").textContent=s;
+ const sum=m=>{let a=0,b=0,n=0;for(let i=0;i<=f;i++){const v=share(m,i);if(v!==null){a+=v;b+=v+radio(v,i);n++}}return n?[a/n,b/n]:[0,0]};
+ const A=sum("plan"),B=sum("fix");$("sums").innerHTML=[["","Laser","With radio"],["Our planner",pc(A[0]),pc(A[1])],["Two fixed sites",pc(B[0]),pc(B[1])]].map((r,i)=>r.map(v=>`<span${i?"":' class="h"'}>${v}</span>`).join("")).join("")}
+function bars(f){const w=strip.clientWidth,h=92,b=w/72;q.clearRect(0,0,w,h);for(let i=0;i<72;i++){const l=share(who,i),H=66;q.globalAlpha=i<=f?1:.38;if(l===null){q.fillStyle="#24384d";q.fillRect(i*b,0,b-1,H);continue}const r=radio(l,i);q.fillStyle=C.none;q.fillRect(i*b,0,b-1,H);q.fillStyle=C.radio;q.fillRect(i*b,H*(1-l-r),b-1,H*(l+r));q.fillStyle=C.laser;q.fillRect(i*b,H*(1-l),b-1,H*l)}
+ q.globalAlpha=1;q.fillStyle="#fff";q.fillRect(f*b+b/2-1,0,2,72);q.fillStyle=C.soft;q.font="500 12px Inter,system-ui,sans-serif";for(let i=0;i<72;i+=w<520?18:9){q.textAlign=i?"center":"left";q.fillText(d.time[i],i*b+(i?b/2:0),87)}strip.setAttribute("aria-valuenow",f);strip.setAttribute("aria-valuetext",d.time[f])}
+function pick(i){d=D.days[i];$("foot").textContent=`Cloud paths come from Himawari images of ${d.label}. ${d.lowsource} The rain on the radio path comes from the ERA5 weather record. No real laser terminal was used.`;draw()}
+function loop(n){if(run){pos+=Math.min(n-last,80)/620;if(pos>=72)pos=0;t=Math.floor(pos);draw()}last=n;requestAnimationFrame(loop)}
+const set=v=>{t=Math.max(0,Math.min(71,v));pos=t;draw()},stop=()=>{run=false;$("play").textContent="Play"};
+$("play").onclick=()=>{run=!run;$("play").textContent=run?"Pause":"Play"};if(!run)$("play").textContent="Play";
+$("day").onchange=e=>{pick(+e.target.value);set(0)};
+for(const m of ["plan","fix"])$(m).onclick=()=>{who=m;$("plan").setAttribute("aria-pressed",m==="plan");$("fix").setAttribute("aria-pressed",m==="fix");draw()};
+$("low").onclick=()=>{low=!low;$("low").setAttribute("aria-pressed",low);draw()};
+const at=e=>{stop();set(Math.floor((e.clientX-strip.getBoundingClientRect().left)/strip.clientWidth*72))};strip.onpointerdown=e=>{strip.setPointerCapture(e.pointerId);at(e)};strip.onpointermove=e=>{if(e.buttons)at(e)};
+strip.onkeydown=e=>{const k={ArrowLeft:-1,ArrowRight:1}[e.key];if(k){stop();set(t+k);e.preventDefault()}};
+const h=new URLSearchParams(location.hash.slice(1));if(h.has("t")){stop();t=pos=+h.get("t")}const i0=+(h.get("day")||0);$("day").value=i0;d=D.days[i0];pick(i0);addEventListener("resize",size);size();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
